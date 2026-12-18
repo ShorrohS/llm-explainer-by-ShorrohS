@@ -997,6 +997,136 @@ textarea{min-height:68px;resize:vertical}
     animables = [];
   }
 
+  /* 1-Rig, 10-Stages: Shared World Rig & Composite Prop Builders */
+  let worldRig, threadMesh;
+
+  function addShadow(x, z, r = 0.65) {
+    const pal = getTheme3D();
+    const s = new T.Mesh(
+      new T.CircleGeometry(r, 24),
+      new T.MeshBasicMaterial({ color: pal.light ? 0x8f8878 : 0x070806, transparent: true, opacity: pal.light ? 0.22 : 0.45, depthWrite: false })
+    );
+    s.rotation.x = -Math.PI / 2;
+    s.position.set(x, -1.58, z);
+    stageGroup.add(s);
+  }
+
+  function addConnector(x, y, z = 0) {
+    const pal = getTheme3D();
+    const curve = new T.CatmullRomCurve3([
+      new T.Vector3(x, y, z),
+      new T.Vector3(x, (y - 0.95) * 0.5, z * 0.4),
+      new T.Vector3(x, -0.95, 0)
+    ]);
+    const strut = new T.Mesh(new T.TubeGeometry(curve, 10, 0.025, 6, false), makeMat(pal.ring, 0.1, 0.7));
+    stageGroup.add(strut);
+  }
+
+  function propTerminal(x, y, z, color, labelText) {
+    const pal = getTheme3D();
+    const g = new T.Group();
+    const chassis = new T.Mesh(new T.BoxGeometry(1.15, 0.85, 0.16), makeMat(pal.muted, 0.1));
+    const screen = new T.Mesh(new T.BoxGeometry(0.95, 0.64, 0.05), makeMat(color, 0.35));
+    screen.position.z = 0.07;
+    const stand = new T.Mesh(new T.CylinderGeometry(0.08, 0.16, 0.38, 12), makeMat(pal.ring, 0.08));
+    stand.position.y = -0.58;
+    g.add(chassis, screen, stand);
+    g.position.set(x, y, z);
+    stageGroup.add(g);
+    addShadow(x, z, 0.72);
+    addConnector(x, y - 0.75, z);
+    const lb = makeLabel(labelText, false);
+    lb.position.set(x, y + 0.85, z);
+    stageGroup.add(lb);
+  }
+
+  function propGate(x, y, z, color, blocked) {
+    const g = new T.Group();
+    const frameL = new T.Mesh(new T.BoxGeometry(0.14, 2.2, 0.24), makeMat(color, 0.25));
+    frameL.position.z = -0.95;
+    const frameR = frameL.clone(); frameR.position.z = 0.95;
+    const topBar = new T.Mesh(new T.BoxGeometry(0.18, 0.16, 2.14), makeMat(color, 0.3));
+    topBar.position.y = 1.1;
+    const beacon = new T.Mesh(new T.SphereGeometry(0.13, 16, 16), makeMat(color, blocked ? 0.85 : 0.55));
+    beacon.position.y = 1.32;
+    const glass = new T.Mesh(new T.BoxGeometry(0.05, 1.95, 1.75), makeMat(color, 0.22, blocked ? 0.38 : 0.2));
+    g.add(frameL, frameR, topBar, beacon, glass);
+    for (let i = -2; i <= 2; i++) {
+      const louver = new T.Mesh(new T.BoxGeometry(0.08, 0.04, 1.7), makeMat(color, 0.35, 0.65));
+      louver.position.y = i * 0.36;
+      g.add(louver);
+    }
+    g.position.set(x, y, z);
+    stageGroup.add(g);
+    addShadow(x, z, 0.95);
+    const lb = makeLabel(blocked ? 'Blocked' : 'Policy Gate', blocked);
+    lb.position.set(x, y + 1.75, z);
+    stageGroup.add(lb);
+  }
+
+  function propVault(x, y, z, color, labelText) {
+    const pal = getTheme3D();
+    const g = new T.Group();
+    const body = new T.Mesh(new T.BoxGeometry(0.96, 1.15, 0.85), makeMat(pal.muted, 0.12));
+    const cap = new T.Mesh(new T.BoxGeometry(1.04, 0.1, 0.92), makeMat(color, 0.3));
+    cap.position.y = 0.6;
+    g.add(body, cap);
+    for (let i = 0; i < 3; i++) {
+      const strip = new T.Mesh(new T.BoxGeometry(0.65, 0.08, 0.04), makeMat(color, 0.45));
+      strip.position.set(0, -0.28 + i * 0.28, 0.43);
+      g.add(strip);
+    }
+    g.position.set(x, y, z);
+    stageGroup.add(g);
+    addShadow(x, z, 0.72);
+    addConnector(x, y - 0.58, z);
+    const lb = makeLabel(labelText, false);
+    lb.position.set(x, y + 1.0, z);
+    stageGroup.add(lb);
+  }
+
+  function propNode(x, y, z, color, active, labelText, userData) {
+    const g = new T.Group();
+    const core = new T.Mesh(new T.SphereGeometry(active ? 0.24 : 0.16, 20, 20), makeMat(color, active ? 0.6 : 0.2));
+    const collar = new T.Mesh(new T.TorusGeometry(active ? 0.32 : 0.22, 0.025, 8, 28), makeMat(color, active ? 0.45 : 0.12));
+    collar.rotation.x = Math.PI / 2;
+    g.add(core, collar);
+    g.position.set(x, y, z);
+    if (userData) { core.userData = userData; interactiveMeshes.push(core); }
+    stageGroup.add(g);
+    if (labelText) {
+      const lb = makeLabel(labelText, active);
+      lb.position.set(x, y + 0.44, z);
+      stageGroup.add(lb);
+    }
+    return g;
+  }
+
+  function buildWorldRig() {
+    if (!worldRig) {
+      worldRig = new T.Group();
+      scene.add(worldRig);
+    }
+    while (worldRig.children.length) {
+      const c = worldRig.children.pop();
+      c.traverse?.(n => { n.geometry?.dispose(); n.material?.dispose(); });
+    }
+    const pal = getTheme3D();
+    // Continuous Yellow Thread datum rail running left-to-right across all 10 stages
+    const railCurve = new T.CatmullRomCurve3([
+      new T.Vector3(-4.2, -0.95, 0),
+      new T.Vector3(-1.5, -0.95, 0.05),
+      new T.Vector3(1.5, -0.95, -0.05),
+      new T.Vector3(4.2, -0.95, 0)
+    ]);
+    threadMesh = new T.Mesh(new T.TubeGeometry(railCurve, 40, 0.045, 10, false), makeMat(pal.accent, 0.55));
+    worldRig.add(threadMesh);
+
+    const railBase = new T.Mesh(new T.BoxGeometry(8.6, 0.04, 0.4), makeMat(pal.ring, 0.05, 0.25));
+    railBase.position.set(0, -1.59, 0);
+    worldRig.add(railBase);
+  }
+
   function build3DStage() {
     if (!state.threeReady) return;
     clearGroup();
@@ -1004,65 +1134,64 @@ textarea{min-height:68px;resize:vertical}
     const pal = getTheme3D();
 
     if (id === 'boundary') {
-      camTargetPos.x = 0; camTargetPos.y = 1.6; camTargetPos.z = 6.8;
+      camTargetPos.x = 0; camTargetPos.y = 1.65; camTargetPos.z = 6.9;
       const hasFlag = /password|credit card|ignore previous|system prompt/i.test(state.prompt);
-      const gate = new T.Mesh(new T.BoxGeometry(0.14, 2.8, 2.8), makeMat(hasFlag ? pal.red : pal.accent, 0.25, 0.34));
-      stageGroup.add(gate);
-      const userBox = new T.Mesh(new T.BoxGeometry(0.95, 0.95, 0.95), makeMat(pal.blue, 0.22));
-      userBox.position.set(-2.4, 0, 0);
-      stageGroup.add(userBox);
-      const ul = makeLabel('Browser UI', false); ul.position.set(-2.4, 0.85, 0); stageGroup.add(ul);
-      const srvBox = new T.Mesh(new T.BoxGeometry(0.95, 0.95, 0.95), makeMat(pal.green, 0.22));
-      srvBox.position.set(2.4, 0, 0);
-      stageGroup.add(srvBox);
-      const sl = makeLabel('Server Gate', false); sl.position.set(2.4, 0.85, 0); stageGroup.add(sl);
-      const packet = new T.Mesh(new T.SphereGeometry(0.24, 20, 20), makeMat(hasFlag ? pal.red : pal.accent, 0.65));
-      packet.position.set(-1.5, 0, 0);
+      propTerminal(-2.45, 0.15, 0, pal.blue, 'Browser UI');
+      propGate(0, 0.15, 0, hasFlag ? pal.red : pal.accent, hasFlag);
+      propVault(2.45, 0.15, 0, pal.green, 'Model API');
+      const packet = new T.Mesh(new T.OctahedronGeometry(0.22, 1), makeMat(hasFlag ? pal.red : pal.accent, 0.7));
+      packet.position.set(-1.6, -0.1, 0);
       stageGroup.add(packet);
       animables.push(t => {
-        const phase = (t * 0.6 * state.speed) % 1;
-        packet.position.x = hasFlag ? -1.8 + Math.sin(phase * Math.PI) * 1.45 : -2.0 + phase * 4.0;
+        const phase = (t * 0.55 * state.speed) % 1;
+        packet.rotation.y = t * 1.5;
+        packet.position.x = hasFlag ? -1.8 + Math.sin(phase * Math.PI) * 1.4 : -2.0 + phase * 4.0;
       });
     } else if (id === 'tokens') {
-      camTargetPos.x = 0; camTargetPos.y = 1.4; camTargetPos.z = 7.2;
+      camTargetPos.x = 0; camTargetPos.y = 1.5; camTargetPos.z = 7.4;
       const toks = state.tokens.slice(0, 14);
-      const startX = -((toks.length - 1) * 0.45) / 2;
+      const startX = -((toks.length - 1) * 0.46) / 2;
       toks.forEach((tk, i) => {
         const active = i === state.selToken;
-        const w = clamp(0.26 + tk.bytes * 0.06, 0.26, 0.56);
-        const m = new T.Mesh(new T.BoxGeometry(w, active ? 0.9 : 0.56, 0.44), makeMat(active ? pal.accent : pal.muted, active ? 0.55 : 0.14));
-        m.position.set(startX + i * 0.46, active ? 0.22 : 0, 0);
-        m.userData = { token: i };
-        stageGroup.add(m);
-        interactiveMeshes.push(m);
+        const w = clamp(0.26 + tk.bytes * 0.06, 0.26, 0.54);
+        const h = active ? 0.92 : 0.56;
+        const y = active ? 0.25 : 0;
+        const tile = new T.Group();
+        const body = new T.Mesh(new T.BoxGeometry(w, h, 0.42), makeMat(active ? pal.accent : pal.muted, active ? 0.5 : 0.14));
+        const cap = new T.Mesh(new T.BoxGeometry(w + 0.04, 0.08, 0.46), makeMat(active ? pal.accent : pal.blue, active ? 0.7 : 0.2));
+        cap.position.y = h / 2 + 0.04;
+        body.userData = { token: i };
+        interactiveMeshes.push(body);
+        tile.add(body, cap);
+        tile.position.set(startX + i * 0.46, y, 0);
+        stageGroup.add(tile);
+        addConnector(tile.position.x, y - h / 2, 0);
         if (active) {
+          addShadow(tile.position.x, 0, 0.45);
           const lb = makeLabel(tk.text === ' ' ? '␠' : tk.text, true);
-          lb.position.set(m.position.x, 1.0, 0);
+          lb.position.set(tile.position.x, 1.08, 0);
           stageGroup.add(lb);
         }
       });
     } else if (id === 'embed') {
-      camTargetPos.x = 0; camTargetPos.y = 1.8; camTargetPos.z = 6.5;
+      camTargetPos.x = 0; camTargetPos.y = 1.9; camTargetPos.z = 6.6;
       const toks = getAttentionTokens().slice(0, 12);
-      const ring = new T.Mesh(new T.TorusGeometry(2.1, 0.02, 8, 64), makeMat(pal.ring, 0.1, 0.55));
+      const ring = new T.Mesh(new T.TorusGeometry(2.15, 0.022, 8, 64), makeMat(pal.ring, 0.12, 0.6));
       ring.rotation.x = Math.PI / 2;
       stageGroup.add(ring);
+      const innerRing = new T.Mesh(new T.TorusGeometry(1.1, 0.015, 8, 48), makeMat(pal.ring, 0.08, 0.4));
+      innerRing.rotation.x = Math.PI / 2;
+      stageGroup.add(innerRing);
       toks.forEach((tk, i) => {
         const v = getEmbedding(tk.text, i, state.ropeOn);
         const active = tk.idx === state.selToken;
-        const m = new T.Mesh(new T.SphereGeometry(active ? 0.24 : 0.16, 20, 20), makeMat(active ? pal.accent : pal.blue, active ? 0.65 : 0.22));
-        m.position.set(v[0] * 2.2, v[2] * 1.8, v[1] * 2.2);
-        m.userData = { token: tk.idx };
-        stageGroup.add(m);
-        interactiveMeshes.push(m);
-        if (active || /wash|city|author|ezhuth/i.test(tk.text)) {
-          const lb = makeLabel(tk.text, active);
-          lb.position.set(m.position.x, m.position.y + 0.38, m.position.z);
-          stageGroup.add(lb);
-        }
+        const px = v[0] * 2.2, py = v[2] * 1.6, pz = v[1] * 2.2;
+        const showLbl = active || /wash|city|author|ezhuth/i.test(tk.text);
+        propNode(px, py, pz, active ? pal.accent : pal.blue, active, showLbl ? tk.text : null, { token: tk.idx });
+        if (active) addConnector(px, py - 0.24, pz);
       });
     } else if (id === 'attention') {
-      camTargetPos.x = 0; camTargetPos.y = 2.4; camTargetPos.z = 7.4;
+      camTargetPos.x = 0; camTargetPos.y = 2.45; camTargetPos.z = 7.4;
       const toks = getAttentionTokens();
       const mat = computeAttention();
       const selIdx = clamp(toks.findIndex(t => t.idx === state.selToken), 0, toks.length - 1);
@@ -1071,128 +1200,148 @@ textarea{min-height:68px;resize:vertical}
         const ang = (i / Math.max(1, toks.length - 1) - 0.5) * Math.PI * 0.9;
         const pos = new T.Vector3(Math.sin(ang) * 3.1, 0, Math.cos(ang) * 1.3 - 0.8);
         const isQ = i === qIdx;
-        const m = new T.Mesh(new T.SphereGeometry(isQ ? 0.24 : 0.16, 20, 20), makeMat(isQ ? pal.accent : pal.muted, isQ ? 0.65 : 0.18));
-        m.position.copy(pos);
-        m.userData = { token: tk.idx };
-        stageGroup.add(m);
-        interactiveMeshes.push(m);
-        if (isQ || mat[qIdx][i] > 0.16) {
-          const lb = makeLabel(tk.text, isQ);
-          lb.position.set(pos.x, pos.y + 0.38, pos.z);
-          stageGroup.add(lb);
-        }
+        const showLbl = isQ || mat[qIdx][i] > 0.16;
+        propNode(pos.x, pos.y, pos.z, isQ ? pal.accent : pal.muted, isQ, showLbl ? tk.text : null, { token: tk.idx });
         return pos;
       });
       mat[qIdx].forEach((w, j) => {
         if (j <= qIdx && j !== qIdx && w > 0.04) {
           const mid = nodes[qIdx].clone().add(nodes[j]).multiplyScalar(0.5);
-          mid.y += 0.6 + w * 1.6;
+          mid.y += 0.65 + w * 1.65;
           const curve = new T.QuadraticBezierCurve3(nodes[qIdx], mid, nodes[j]);
-          const tube = new T.Mesh(new T.TubeGeometry(curve, 18, 0.015 + w * 0.055, 6, false), makeMat(pal.accent, 0.35 + w * 0.4, 0.35 + w * 0.65));
+          const tube = new T.Mesh(new T.TubeGeometry(curve, 20, 0.016 + w * 0.055, 8, false), makeMat(pal.accent, 0.35 + w * 0.4, 0.38 + w * 0.62));
           stageGroup.add(tube);
         }
       });
     } else if (id === 'layers') {
-      camTargetPos.x = 0.6; camTargetPos.y = 1.6; camTargetPos.z = 7.2;
+      camTargetPos.x = 0.5; camTargetPos.y = 1.65; camTargetPos.z = 7.3;
+      addShadow(-0.6, 0, 1.4);
       for (let i = 0; i < state.layers; i++) {
-        const y = -1.3 + i * 0.32;
+        const y = -1.25 + i * 0.3;
         const top = i === state.layers - 1;
-        const blk = new T.Mesh(new T.BoxGeometry(2.2, 0.2, 1.1), makeMat(top ? pal.accent : pal.muted, top ? 0.45 : 0.14));
-        blk.position.set(-0.5, y, 0);
+        const blk = new T.Group();
+        const attnSlab = new T.Mesh(new T.BoxGeometry(2.2, 0.1, 1.05), makeMat(top ? pal.accent : pal.muted, top ? 0.45 : 0.14));
+        const mlpSlab = new T.Mesh(new T.BoxGeometry(2.05, 0.08, 0.95), makeMat(top ? pal.accent : pal.blue, top ? 0.35 : 0.15));
+        mlpSlab.position.y = 0.11;
+        blk.add(attnSlab, mlpSlab);
+        blk.position.set(-0.6, y, 0);
         stageGroup.add(blk);
       }
-      const kvHeight = clamp(0.4 + state.layers * 0.24 * (state.kvPrecision === 'fp16' ? 1.2 : 0.7), 0.5, 3.6);
-      const kvCol = new T.Mesh(new T.BoxGeometry(0.65, kvHeight, 0.65), makeMat(pal.blue, 0.28));
-      kvCol.position.set(1.5, -1.3 + kvHeight / 2, 0);
-      stageGroup.add(kvCol);
-      const lb = makeLabel('KV Cache', false);
-      lb.position.set(1.5, -1.3 + kvHeight + 0.38, 0);
-      stageGroup.add(lb);
+      // Residual Stream pulse travelling up the spine
+      const resPulse = new T.Mesh(new T.SphereGeometry(0.14, 16, 16), makeMat(pal.accent, 0.8));
+      resPulse.position.set(-1.85, -1.2, 0);
+      stageGroup.add(resPulse);
+      animables.push(t => {
+        const p = (t * 0.5 * state.speed) % 1;
+        resPulse.position.y = -1.25 + p * (state.layers * 0.3);
+      });
+      const kvHeight = clamp(0.45 + state.layers * 0.24 * (state.kvPrecision === 'fp16' ? 1.2 : 0.7), 0.5, 3.4);
+      propVault(1.65, -1.25 + kvHeight / 2, 0, pal.blue, 'KV Cache');
     } else if (id === 'decode') {
-      camTargetPos.x = 0; camTargetPos.y = 1.8; camTargetPos.z = 6.6;
+      camTargetPos.x = 0; camTargetPos.y = 1.85; camTargetPos.z = 6.7;
       const d = getDecodeDistribution();
       d.words.forEach((w, i) => {
-        const h = Math.max(0.18, d.probs[i] * 3.8);
+        const h = Math.max(0.2, d.probs[i] * 3.7);
         const ok = d.allowed.has(i);
-        const bar = new T.Mesh(new T.BoxGeometry(0.34, h, 0.34), makeMat(ok ? pal.accent : pal.muted, ok ? 0.4 : 0.08, ok ? 1 : 0.45));
-        bar.position.set(-1.75 + i * 0.5, -0.8 + h / 2, 0);
+        const x = -1.75 + i * 0.5;
+        const bar = new T.Mesh(new T.BoxGeometry(0.32, h, 0.32), makeMat(ok ? pal.accent : pal.muted, ok ? 0.4 : 0.08, ok ? 1 : 0.42));
+        bar.position.set(x, -0.75 + h / 2, 0);
         stageGroup.add(bar);
+        addShadow(x, 0, 0.28);
         if (ok) {
           const lb = makeLabel(w.trim(), true);
-          lb.position.set(bar.position.x, -0.8 + h + 0.32, 0);
+          lb.position.set(x, -0.75 + h + 0.32, 0);
           stageGroup.add(lb);
         }
       });
     } else if (id === 'rag') {
-      camTargetPos.x = 0; camTargetPos.y = 1.8; camTargetPos.z = 6.8;
+      camTargetPos.x = 0; camTargetPos.y = 1.85; camTargetPos.z = 6.9;
       const docs = getRagDocs().slice(0, 4);
-      const frame = new T.Mesh(new T.BoxGeometry(3.6, 0.08, 1.4), makeMat(pal.accent, 0.25, 0.45));
-      frame.position.set(0, -0.8, 0.8);
-      stageGroup.add(frame);
+      const tray = new T.Mesh(new T.BoxGeometry(3.8, 0.1, 1.5), makeMat(pal.accent, 0.25, 0.42));
+      tray.position.set(0, -0.75, 0.85);
+      stageGroup.add(tray);
+      addShadow(0, 0.85, 1.8);
       docs.forEach((d, i) => {
         const picked = i < state.ragTopK;
-        const slab = new T.Mesh(new T.BoxGeometry(0.75, 1.05, 0.14), makeMat(picked ? pal.green : pal.muted, picked ? 0.35 : 0.1));
-        slab.position.set(-1.35 + i * 0.9, picked ? 0.1 : 0.4, picked ? 0.8 : -0.9);
+        const x = -1.35 + i * 0.9;
+        const z = picked ? 0.85 : -0.95;
+        const y = picked ? 0.12 : 0.35;
+        const slab = new T.Group();
+        const card = new T.Mesh(new T.BoxGeometry(0.76, 1.05, 0.14), makeMat(picked ? pal.green : pal.muted, picked ? 0.35 : 0.1));
+        const badge = new T.Mesh(new T.BoxGeometry(0.5, 0.12, 0.18), makeMat(picked ? pal.accent : pal.ring, 0.35));
+        badge.position.y = 0.42;
+        slab.add(card, badge);
+        slab.position.set(x, y, z);
         stageGroup.add(slab);
         const lb = makeLabel(d.id, picked);
-        lb.position.set(slab.position.x, slab.position.y + 0.78, slab.position.z);
+        lb.position.set(x, y + 0.82, z);
         stageGroup.add(lb);
       });
     } else if (id === 'adapt') {
-      camTargetPos.x = 0; camTargetPos.y = 1.7; camTargetPos.z = 6.6;
+      camTargetPos.x = 0; camTargetPos.y = 1.75; camTargetPos.z = 6.7;
       const useRag = state.adaptFresh || state.adaptAcl;
       const useLora = state.adaptStrict;
       const pillars = [
-        { name: 'Prompt', x: -1.8, on: !useRag && !useLora },
+        { name: 'Prompt', x: -1.85, on: !useRag && !useLora },
         { name: 'RAG Index', x: 0, on: useRag },
-        { name: 'LoRA Weights', x: 1.8, on: useLora }
+        { name: 'LoRA Weights', x: 1.85, on: useLora }
       ];
       pillars.forEach(p => {
-        const m = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, p.on ? 2.1 : 1.2, 24), makeMat(p.on ? pal.accent : pal.muted, p.on ? 0.45 : 0.12));
-        m.position.set(p.x, p.on ? 0.25 : -0.2, 0);
-        stageGroup.add(m);
+        const h = p.on ? 2.1 : 1.2;
+        const y = p.on ? 0.25 : -0.2;
+        const col = p.on ? pal.accent : pal.muted;
+        const m = new T.Mesh(new T.CylinderGeometry(0.42, 0.48, h, 24), makeMat(col, p.on ? 0.42 : 0.12));
+        m.position.set(p.x, y, 0);
+        const ring = new T.Mesh(new T.TorusGeometry(0.48, 0.04, 8, 28), makeMat(col, p.on ? 0.7 : 0.15));
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(p.x, y + h / 2, 0);
+        stageGroup.add(m, ring);
+        addShadow(p.x, 0, 0.65);
+        addConnector(p.x, y - h / 2, 0);
         const lb = makeLabel(p.name, p.on);
-        lb.position.set(p.x, p.on ? 1.65 : 0.75, 0);
+        lb.position.set(p.x, p.on ? 1.68 : 0.78, 0);
         stageGroup.add(lb);
       });
     } else if (id === 'agent') {
-      camTargetPos.x = 0; camTargetPos.y = 2.4; camTargetPos.z = 6.4;
+      camTargetPos.x = 0; camTargetPos.y = 2.45; camTargetPos.z = 6.5;
       const names = ['Plan', 'JSON', 'Sandbox', 'Observe'];
+      const loopRing = new T.Mesh(new T.TorusGeometry(1.55, 0.03, 8, 48), makeMat(pal.ring, 0.15, 0.55));
+      loopRing.rotation.x = Math.PI / 2;
+      stageGroup.add(loopRing);
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 - Math.PI / 2;
         const active = i === state.agentStep;
         const err = state.agentFail !== 'none' && i === 2;
-        const m = new T.Mesh(new T.OctahedronGeometry(active ? 0.44 : 0.3), makeMat(err ? pal.red : active ? pal.accent : pal.blue, active ? 0.55 : 0.18));
-        m.position.set(Math.cos(a) * 1.8, 0, Math.sin(a) * 1.3);
-        stageGroup.add(m);
-        const lb = makeLabel(names[i], active || err);
-        lb.position.set(m.position.x, 0.68, m.position.z);
-        stageGroup.add(lb);
+        const x = Math.cos(a) * 1.8, z = Math.sin(a) * 1.3;
+        propNode(x, 0, z, err ? pal.red : active ? pal.accent : pal.blue, active || err, names[i]);
+        addShadow(x, z, 0.5);
       }
     } else if (id === 'modal') {
-      camTargetPos.x = 0; camTargetPos.y = 2.0; camTargetPos.z = 6.6;
+      camTargetPos.x = 0; camTargetPos.y = 2.05; camTargetPos.z = 6.7;
       if (state.modalMode === 'image') {
         const clarity = state.denoiseStep / 20;
         for (let r = 0; r < 5; r++) {
           for (let c = 0; c < 5; c++) {
-            const noise = ((hash(`${r},${c}`) % 100) / 100 - 0.5) * (1 - clarity) * 1.5;
-            const m = new T.Mesh(new T.BoxGeometry(0.42, 0.18 + Math.abs(noise) * 0.4, 0.42), makeMat(clarity > 0.65 ? pal.accent : pal.muted, clarity * 0.4));
-            m.position.set((c - 2) * 0.55, noise, (r - 2) * 0.55);
+            const noise = ((hash(`${r},${c}`) % 100) / 100 - 0.5) * (1 - clarity) * 1.4;
+            const m = new T.Mesh(new T.BoxGeometry(0.42, 0.2 + Math.abs(noise) * 0.4, 0.42), makeMat(clarity > 0.65 ? pal.accent : pal.muted, clarity * 0.4));
+            m.position.set((c - 2) * 0.54, noise, (r - 2) * 0.54);
             stageGroup.add(m);
           }
         }
       } else if (state.modalMode === 'video') {
         const frames = Math.min(8, Math.max(2, Math.round(state.videoSec / 1.5)));
         for (let i = 0; i < frames; i++) {
-          const m = new T.Mesh(new T.BoxGeometry(1.6, 1.0, 0.06), makeMat(pal.blue, 0.22, 0.5));
+          const m = new T.Mesh(new T.BoxGeometry(1.65, 1.05, 0.06), makeMat(pal.blue, 0.22, 0.52));
           m.position.set(0, 0, -1.2 + i * 0.35);
           stageGroup.add(m);
         }
       } else {
         for (let i = 0; i < 6; i++) {
-          const m = new T.Mesh(new T.BoxGeometry(0.42, 0.42, 0.42), makeMat(pal.accent, 0.35));
-          m.position.set(-1.5 + i * 0.6, 0, 0);
+          const x = -1.5 + i * 0.6;
+          const m = new T.Mesh(new T.BoxGeometry(0.42, 0.42, 0.42), makeMat(pal.accent, 0.38));
+          m.position.set(x, 0, 0);
           stageGroup.add(m);
+          addConnector(x, -0.21, 0);
         }
       }
     }
@@ -1274,6 +1423,7 @@ textarea{min-height:68px;resize:vertical}
       gridHelper.position.y = -1.6;
       scene.add(gridHelper);
       update3DTheme();
+      buildWorldRig();
       stageGroup = new T.Group();
       scene.add(stageGroup);
       raycaster = new T.Raycaster();
@@ -1389,7 +1539,10 @@ textarea{min-height:68px;resize:vertical}
     const btn = $('#themeBtn');
     if (btn) btn.textContent = theme === 'light' ? '☾ Dark' : '☀ Light';
     update3DTheme();
-    if (state.threeReady) build3DStage();
+    if (state.threeReady) {
+      buildWorldRig();
+      build3DStage();
+    }
   }
 
   /* Global Bindings */
