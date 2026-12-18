@@ -1,4 +1,4 @@
-# Product Requirements Document (PRD): Yellow Thread — Minimalistic Zen LLM Explainer
+# Product Requirements Document (PRD): LLM Explainer by ShorrohS
 
 **Role:** Senior Product Manager  
 **Target Artifact:** Single-file, self-contained `index.html` (Three.js + OrbitControls + GSAP / clean ES modules with 2D SVG fallback)  

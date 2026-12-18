@@ -1,4 +1,4 @@
-# Yellow Thread — Minimalistic 3D LLM Studio
+# LLM Explainer by ShorrohS
 
 An interactive, single-file 3D WebGL studio that explains the end-to-end journey of tokens from a user's screen to final model output.
 
